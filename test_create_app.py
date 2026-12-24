@@ -83,7 +83,14 @@ class CreateAppTest(unittest.TestCase):
         placeholder = resources / "drawable/ic_launcher_placeholder.xml"
         drawing = placeholder.rename(placeholder.with_name("ic_menu.xml"))
         self.assertIn("resources/icon.png: still the template's placeholder", self.check_icon().stderr)
-        desktop.write_bytes(desktop.read_bytes() + b"own")
+        picture = desktop.read_bytes()
+        desktop.unlink()
+        self.assertIn("resources/icon.png: missing", self.check_icon().stderr)
+        for wrong in (b"", b"<svg/>", picture[:16] + (512).to_bytes(4) * 2 + picture[24:]):
+            with self.subTest(wrong=wrong[:24]):
+                desktop.write_bytes(wrong)
+                self.assertIn("not a PNG of 256 x 256", self.check_icon().stderr)
+        desktop.write_bytes(picture + b"own")
         self.assertEqual(self.check_icon().returncode, 0)
         round_shape = drawing.read_text(encoding="utf-8")
         for path in ("M54,17a37,37 0,1 1,0 74", "M17,54H91", "M54,54Q100,54 100,100",
