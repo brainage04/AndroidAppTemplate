@@ -1,6 +1,11 @@
+import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.jar.Attributes
+import java.util.jar.JarOutputStream
+import java.util.jar.Manifest
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -51,6 +56,28 @@ compose.desktop {
             linux { iconFile = layout.projectDirectory.file("src/main/resources/icon.png") }
             macOS { iconFile = layout.file(installerIcons.map { it.outputs.files.singleFile.resolve("icon.icns") }) }
             windows { iconFile = layout.file(installerIcons.map { it.outputs.files.singleFile.resolve("icon.ico") }) }
+        }
+    }
+}
+
+// Java's Linux launcher often crashes at the start when its list of jars is long, so one jar names them all.
+// Fixed after Java 25: https://bugs.openjdk.org/browse/JDK-8380085
+if (System.getProperty("os.name") == "Linux") {
+    tasks.withType<AbstractJPackageTask>().matching { it.targetFormat == TargetFormat.AppImage && it.name.endsWith("DistributableImpl") }.configureEach {
+        val launcherConfig = destinationDir.file(packageName.map { "$it/lib/app/$it.cfg" })
+        doLast {
+            val config = launcherConfig.get().asFile
+            val prefix = "app.classpath=\$APPDIR/"
+            val (jars, settings) = config.readLines().partition { it.startsWith(prefix) }
+            check(jars.isNotEmpty()) { "$config lists no jars" }
+            val manifest = Manifest()
+            manifest.mainAttributes[Attributes.Name.MANIFEST_VERSION] = "1.0"
+            manifest.mainAttributes[Attributes.Name.CLASS_PATH] =
+                jars.joinToString(" ") { URI(null, null, it.removePrefix(prefix), null).rawPath }
+            JarOutputStream(config.resolveSibling("classpath.jar").outputStream(), manifest).close()
+            val section = settings.indexOf("[Application]") + 1
+            check(section > 0) { "$config has no [Application] section" }
+            config.writeText((settings.take(section) + "${prefix}classpath.jar" + settings.drop(section)).joinToString("\n", postfix = "\n"))
         }
     }
 }
