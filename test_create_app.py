@@ -57,7 +57,7 @@ class CreateAppTest(unittest.TestCase):
         self.create("org.example.menu")
         for path in self.app.rglob("*"):
             self.assertNotIn("androidapptemplate", path.name.lower())
-            if path.is_file() and path.suffix not in {".jar", ".jks"}:
+            if path.is_file() and path.suffix not in {".jar", ".jks", ".png"}:
                 self.assertNotIn("androidapptemplate", path.read_text(encoding="utf-8").lower(), path)
         for name in ("README.md", "create-app.py", "test_create_app.py"):
             self.assertFalse((self.app / name).exists(), name)
@@ -78,9 +78,12 @@ class CreateAppTest(unittest.TestCase):
             icon.write_text(icon.read_text(encoding="utf-8").replace(pattern, replacement), encoding="utf-8")
 
         self.assertIn("placeholder", self.check_icon().stderr)
+        desktop = self.app / "desktopApp/src/main/resources/icon.png"
         use("ic_launcher_placeholder", "ic_menu")
         placeholder = resources / "drawable/ic_launcher_placeholder.xml"
         drawing = placeholder.rename(placeholder.with_name("ic_menu.xml"))
+        self.assertIn("resources/icon.png: still the template's placeholder", self.check_icon().stderr)
+        desktop.write_bytes(desktop.read_bytes() + b"own")
         self.assertEqual(self.check_icon().returncode, 0)
         round_shape = drawing.read_text(encoding="utf-8")
         for path in ("M54,17a37,37 0,1 1,0 74", "M17,54H91", "M54,54Q100,54 100,100",

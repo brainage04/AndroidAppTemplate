@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Fail when an Android app has no launcher icon of its own with a themed version, or a round mask cuts it off."""
+"""Fail when an app has no icon of its own, its Android icon has no themed version, or a round mask cuts that off."""
 
 import argparse
+import hashlib
 import math
 import re
 import sys
@@ -11,6 +12,8 @@ from pathlib import Path
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 LAYERS = ("background", "foreground", "monochrome")
 PLACEHOLDER = "ic_launcher_placeholder"
+DESKTOP_ICON = "desktopApp/src/main/resources/icon.png"
+DESKTOP_PLACEHOLDER_SHA256 = "4faeccb7d966c0bbcabb9c31d32c8d1a4c63c98d865b4e9d909b5ea29dfd4bbc"
 # A launcher shows the middle 72 of an adaptive icon's 108 units, at worst as a circle:
 # https://developer.android.com/develop/ui/compose/system/icon_design_adaptive
 LAYER_SIZE = 108
@@ -183,6 +186,9 @@ def main() -> None:
     if not manifests:
         raise SystemExit(f"{project}: no Android app module found")
     problems = [(path, problem) for path in manifests if (problem := icon_problem(path))]
+    desktop = project / DESKTOP_ICON
+    if desktop.is_file() and hashlib.sha256(desktop.read_bytes()).hexdigest() == DESKTOP_PLACEHOLDER_SHA256:
+        problems.append((desktop, "still the template's placeholder icon"))
     for path, problem in problems:
         print(f"{path.relative_to(project)}: {problem}", file=sys.stderr)
     if problems:
