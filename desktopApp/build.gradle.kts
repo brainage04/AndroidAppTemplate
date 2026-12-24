@@ -25,6 +25,8 @@ val installerIcons by tasks.registering {
     outputs.dir(folder)
     doLast {
         val picture = png.readBytes()
+        val dimensions = ByteBuffer.wrap(picture.copyOfRange(16, 24))
+        check(picture.decodeToString(1, 4) == "PNG" && dimensions.getInt() == 256 && dimensions.getInt() == 256) { "$png is not a PNG of 256 x 256 pixels" }
         // One 32-bit picture. A width and height of 0 stand for 256: https://learn.microsoft.com/en-us/previous-versions/ms997538(v=msdn.10)
         val ico = ByteBuffer.allocate(22 + picture.size).order(ByteOrder.LITTLE_ENDIAN)
             .putShort(0).putShort(1).putShort(1)
