@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Fail when an Android app has no launcher icon of its own with a themed version, or a round mask cuts it off."""
+"""Fail when an app has no icon of its own, its Android icon has no themed version, or a round mask cuts that off."""
 
 import argparse
+import hashlib
 import math
 import re
 import sys
@@ -11,6 +12,9 @@ from pathlib import Path
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 LAYERS = ("background", "foreground", "monochrome")
 PLACEHOLDER = "ic_launcher_placeholder"
+DESKTOP_ICON = "desktopApp/src/main/resources/icon.png"
+DESKTOP_ICON_SIZE = 256
+DESKTOP_PLACEHOLDER_SHA256 = "4faeccb7d966c0bbcabb9c31d32c8d1a4c63c98d865b4e9d909b5ea29dfd4bbc"
 # A launcher shows the middle 72 of an adaptive icon's 108 units, at worst as a circle:
 # https://developer.android.com/develop/ui/compose/system/icon_design_adaptive
 LAYER_SIZE = 108
@@ -165,6 +169,18 @@ def icon_problem(manifest: Path) -> str | None:
     return f"{icon} has no {' or '.join(missing)} layer"
 
 
+def desktop_icon_problem(icon: Path) -> str | None:
+    if not icon.is_file():
+        return "missing, so the desktop app has no icon"
+    picture = icon.read_bytes()
+    size = DESKTOP_ICON_SIZE.to_bytes(4)
+    if not picture.startswith(b"\x89PNG\r\n\x1a\n") or picture[16:24] != size + size:
+        return f"not a PNG of {DESKTOP_ICON_SIZE} x {DESKTOP_ICON_SIZE} pixels"
+    if hashlib.sha256(picture).hexdigest() == DESKTOP_PLACEHOLDER_SHA256:
+        return "still the template's placeholder icon"
+    return None
+
+
 def app_manifests(project: Path) -> list[Path]:
     """The main manifest of every module that builds an app."""
     found = []
@@ -183,6 +199,8 @@ def main() -> None:
     if not manifests:
         raise SystemExit(f"{project}: no Android app module found")
     problems = [(path, problem) for path in manifests if (problem := icon_problem(path))]
+    if (project / "desktopApp").is_dir() and (problem := desktop_icon_problem(project / DESKTOP_ICON)):
+        problems.append((project / DESKTOP_ICON, problem))
     for path, problem in problems:
         print(f"{path.relative_to(project)}: {problem}", file=sys.stderr)
     if problems:

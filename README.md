@@ -43,6 +43,8 @@ Nothing is signed by Apple or Microsoft. macOS and Windows warn before the first
 
 A new app starts with a placeholder icon, and `./gradlew check` fails until it is replaced. Draw a foreground, a background and a one-colour version for themed icons, and name them in `androidApp/src/main/res/mipmap-anydpi/ic_launcher.xml`. Keep the shapes inside the middle 66 of the 108 units, because phones cut the rest to their own shape.
 
+The desktop app takes `desktopApp/src/main/resources/icon.png`, 256 x 256 pixels, for its window and its installers.
+
 `python3 check-launcher-icon.py PATH` checks any app.
 
 ## Checks on GitHub
