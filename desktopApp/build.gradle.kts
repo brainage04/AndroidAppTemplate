@@ -1,4 +1,5 @@
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -16,12 +17,11 @@ dependencies {
     implementation(compose.desktop.currentOs)
 }
 
-val iconSize = 256
 val installerIcons by tasks.registering {
     description = "Wraps the window icon in the formats Windows and macOS installers take."
     val png = layout.projectDirectory.file("src/main/resources/icon.png").asFile
     val folder = layout.buildDirectory.dir("icons")
-    val size = iconSize
+    val size = 256
     inputs.file(png)
     outputs.dir(folder)
     doLast {
@@ -29,7 +29,7 @@ val installerIcons by tasks.registering {
         val dimensions = ByteBuffer.wrap(picture, 16, 8)
         check(dimensions.getInt() == size && dimensions.getInt() == size) { "$png must be $size x $size pixels" }
         // One 32-bit picture. A width and height of 0 stand for 256: https://learn.microsoft.com/en-us/previous-versions/ms997538(v=msdn.10)
-        val ico = ByteBuffer.allocate(22 + picture.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val ico = ByteBuffer.allocate(22 + picture.size).order(ByteOrder.LITTLE_ENDIAN)
             .putShort(0).putShort(1).putShort(1)
             .put(0).put(0).put(0).put(0).putShort(1).putShort(32).putInt(picture.size).putInt(22)
             .put(picture)
