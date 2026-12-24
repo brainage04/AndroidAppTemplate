@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Android App Template</string>
+    <string name="home_subtitle">Replace this screen with your own.</string>
+    <string name="home_empty_title">Nothing here yet</string>
+    <string name="home_empty_body">Items you add will be listed on this screen.</string>
+</resources>

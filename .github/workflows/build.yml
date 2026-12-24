@@ -1,0 +1,101 @@
+name: Build
+
+# Only public repos run this. There GitHub's machines are free, in private ones the Mac minutes use up the budget:
+# https://docs.github.com/en/billing/reference/actions-runner-pricing
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Test the generator
+        if: ${{ hashFiles('test_create_app.py') != '' }}
+        run: python3 -B -m unittest test_create_app.py
+      - run: ./gradlew check :androidApp:assembleDebug
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start it on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: .github/start-app.sh android
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: android
+          path: |
+            pictures
+            androidApp/build/outputs/apk/debug/*.apk
+
+  desktop:
+    if: ${{ !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux, runner: ubuntu-latest, package: createDistributable }
+          - { system: macos, runner: macos-latest, package: packageDmg }
+          - { system: windows, runner: windows-latest, package: packageMsi }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :desktopApp:createDistributable :desktopApp:${{ matrix.package }}
+        shell: bash
+      - name: Pack the app, because an uploaded folder loses its executable bits
+        run: tar -czf app.tar.gz -C desktopApp/build/compose/binaries/main/app .
+        shell: bash
+      - name: Start it
+        run: .github/start-app.sh ${{ matrix.system }}
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ matrix.system }}
+          path: |
+            pictures
+            app.tar.gz
+            desktopApp/build/compose/binaries/main/dmg
+            desktopApp/build/compose/binaries/main/msi
+
+  ios:
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build for the simulator
+        run: >
+          xcodebuild build -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+      - name: Start it in the simulator
+        run: .github/start-app.sh ios
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ios
+          path: pictures
