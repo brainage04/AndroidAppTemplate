@@ -21,16 +21,15 @@ LOST = {
     "a state that is only remembered": ("fun A() {\n    val name = remember { TextFieldState() }\n}", ["a.kt:2"]),
     "a state after a saved one": ("fun A() {\n    val a = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState() }\n    val b = TextFieldState()\n}", ["a.kt:3"]),
     "a string that looks like a reason": ('fun A() {\n    val name = TextFieldState("typed text: none")\n}', ["a.kt:2"]),
-    "a dialog": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) NameDialog()\n}", ["a.kt:7"]),
-    "a dialog in a block": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) {\n        NameDialog()\n    }\n}", ["a.kt:7"]),
-    "a dialog two calls away": (DIALOG + "fun B() = NameDialog()\n\nfun A() {\n    var page by remember(key) { mutableIntStateOf(0) }\n    when (page) {\n        1 -> B()\n    }\n}", ["a.kt:9"]),
-    "a dialog of a chosen item": (DIALOG + "fun A() {\n    var chosen by remember { mutableStateOf<Item?>(null) }\n    chosen?.let { NameDialog() }\n}", ["a.kt:7"]),
-    "a dialog behind else": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (!open) Menu() else NameDialog()\n}", ["a.kt:7"]),
-    "a dialog in a when without a subject": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    when {\n        open -> NameDialog()\n        else -> Menu()\n    }\n}", ["a.kt:7"]),
-    "a dialog that replaces what is open at the start": (DIALOG + "fun A() {\n    var menu by remember { mutableStateOf(true) }\n    if (!menu) NameDialog()\n}", ["a.kt:7"]),
-    "a dialog behind else of what is open at the start": (DIALOG + "fun A() {\n    var menu by remember { mutableStateOf(true) }\n    if (menu) Menu() else NameDialog()\n}", ["a.kt:7"]),
-    "a field in a trailing lambda": ("fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) Form(title) { OutlinedTextField(state = name) }\n}", ["a.kt:3"]),
-    "a dialog in a state object": (DIALOG + "fun A() {\n    val open = remember { mutableStateOf(false) }\n    if (open.value) NameDialog()\n}", ["a.kt:7"]),
+    "a dialog": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) NameDialog()\n}", ["a.kt:6"]),
+    "a dialog in a block": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) {\n        NameDialog()\n    }\n}", ["a.kt:6"]),
+    "a dialog behind else": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(0) }\n    if (open == 0) Menu() else NameDialog()\n}", ["a.kt:6"]),
+    "a dialog behind else in a when without a subject": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    when {\n        open -> Menu()\n        else -> NameDialog()\n    }\n}", ["a.kt:6"]),
+    "a dialog of a chosen item": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(null) }\n    open?.let { NameDialog() }\n}", ["a.kt:6"]),
+    "a dialog that replaces what is open at the start": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(true) }\n    if (!open) NameDialog()\n}", ["a.kt:6"]),
+    "a field in a trailing lambda": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) Form(title) { OutlinedTextField(state = name) }\n}", ["a.kt:6"]),
+    "a dialog two calls away": (DIALOG + "fun B() = NameDialog()\n\nfun A() {\n    var page by remember(key) { mutableIntStateOf(0) }\n    when (page) {\n        1 -> B()\n    }\n}", ["a.kt:8"]),
+    "a dialog in a state object": (DIALOG + "fun A() {\n    val open = remember { mutableStateOf(false) }\n    if (open.value) NameDialog()\n}", ["a.kt:6"]),
 }
 
 KEPT = {
@@ -42,8 +41,7 @@ KEPT = {
     "a component of the app": "@Composable\nfun OutlinedTextField(state: TextFieldState) = Unit",
     "a slider": "fun A() {\n    Slider(value = level, onValueChange = { level = it })\n}",
     "a menu without a field": DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) Menu()\n    NameDialog()\n}",
-    "a field that a spinner replaces": DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) Spinner() else NameDialog()\n    if (!open) NameDialog()\n}",
-    "a dialog that is open at the start": DIALOG + "fun A() {\n    var menu by remember { mutableStateOf(true) }\n    if (menu) NameDialog()\n}",
+    "a field that a spinner replaces": DIALOG + "fun A() {\n    var busy by remember { mutableStateOf(false) } // typed text: nothing is loading after a restart\n    if (busy) Spinner() else NameDialog()\n}",
     "words in a comment and a string": 'fun A() {\n    // TextField(value = text)\n    Text("TextField(value = text)")\n}',
 }
 

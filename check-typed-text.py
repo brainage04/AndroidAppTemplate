@@ -13,11 +13,11 @@ REASON = re.compile(r"//\s*typed text:\s*\S")
 FUNCTION = re.compile(r"\bfun\s+(?:<[^>]*>\s*)?(?:[\w.<>?*, ]+\.)?(\w+)\s*(?=\()")
 CALL = re.compile(r"\b([A-Z]\w*)\s*[({]")
 SAVED_STATE = re.compile(r"\brememberSaveable\s*\((?:[^()]|\([^()]*\))*\bTextFieldState\.Saver\b(?:[^()]|\([^()]*\))*\)\s*\{\s*$")
-UNSAVED = re.compile(r"\bva[lr]\s+(\w+)\b[^=\n{}]*?(?:\bby|=)\s*remember\s*(?:\([^(){}]*(?:\([^()]*\)[^(){}]*)*\)\s*)?\{\s*mutable\w*StateOf\b(?:<[^()]*>)?\s*(?:\(\s*(true)\s*\))?")
+UNSAVED = re.compile(r"\bva[lr]\s+(\w+)\b[^=\n{}]*?(?:\bby|=)\s*remember\s*(?:\([^(){}]*(?:\([^()]*\)[^(){}]*)*\)\s*)?\{\s*mutable\w*StateOf\b")
 GUARD = re.compile(r"\b(if|when)\s*(?=[({])|\b(\w+)(?:\.value)?\?\.(?:let|run|also)\s*(?=\{)")
 ELSE = re.compile(r"\s*\belse\b\s*")
-BRANCH = re.compile(r"([^\n;{}]*)->\s*")
 LITERAL = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*|/\*[\s\S]*?\*/')
+BRANCH = re.compile(r"([^\n;{}]*)->")
 PAIRS = {"(": ")", "{": "}", "[": "]"}
 SAVED_STATE_LENGTH = 400
 SKIPPED = re.compile(r"(?:^|/)(?:build|\.[^/]+|src/(?:test|\w+Test))/")
@@ -76,29 +76,20 @@ def block_at(code: str, at: int) -> int:
     return closing(code, trailing.end()) if (trailing := re.compile(r"[ \t]*(?=\{)").match(code, end)) else end
 
 
-def holds_at_start(state: str, starts_true: bool, condition: str) -> bool:
-    """Whether the condition holds with the state's first value, which it has again after a restart."""
-    is_negated = bool(re.search(rf"!\s*{state}\b|\b{state}(?:\.value)?\s*==\s*(?:null|false)\b", condition))
-    return is_negated != starts_true
-
-
-def guarded(code: str, match: re.Match) -> list[tuple[str, str, bool]]:
-    """Each condition, the code behind it, and whether that code runs when the condition does not hold."""
+def guarded(code: str, match: re.Match) -> tuple[str, str]:
+    """What a condition asks, and all the code that it decides about."""
     start = match.end()
     if match[2]:
-        return [(match[2], code[start:closing(code, start)], False)]
-    if code[start] == "{":
-        inside = code[:closing(code, start)]
-        return [] if match[1] == "if" else [
-            (branch[1], inside[branch.end():block_at(inside, branch.end())], False) for branch in BRANCH.finditer(inside, start + 1)
-        ]
+        return match[2], code[start:closing(code, start)]
+    if code[start] == "{":  # `when` without a subject: every branch has a condition of its own
+        inside = code[start:closing(code, start)]
+        return " ".join(BRANCH.findall(inside)), inside
     end = closing(code, start)
-    condition, first = code[start:end], re.compile(r"\s*").match(code, end).end()
+    first = re.compile(r"\s*").match(code, end).end()
     last = block_at(code, first)
-    found = [(condition, code[first:last], False)]
     if match[1] == "if" and (other := ELSE.match(code, last)):
-        found.append((condition, code[other.end():block_at(code, other.end())], True))
-    return found
+        last = block_at(code, other.end())
+    return code[start:end], code[first:last]
 
 
 def problems(sources: dict[str, str]) -> list[str]:
@@ -131,8 +122,11 @@ def problems(sources: dict[str, str]) -> list[str]:
     def report(name: str, at: int, text: str) -> None:
         found.append(f"{name}:{codes[name].count(chr(10), 0, at) + 1}: {text}")
 
+    def has_reason(name: str, at: int) -> bool:
+        line = codes[name].count("\n", 0, at)
+        return any(REASON.search(text) for text in sources[name].splitlines()[max(0, line - 1):line + 1])
+
     for name, code in codes.items():
-        lines = sources[name].splitlines()
         for match in FIELD.finditer(code):
             if re.search(r"\bfun\s+$", code[:match.start()]):
                 continue
@@ -141,19 +135,17 @@ def problems(sources: dict[str, str]) -> list[str]:
         for match in OWN_STATE.finditer(code):
             if SAVED_STATE.search(code[max(0, match.start() - SAVED_STATE_LENGTH):match.start()]):
                 continue
-            line = code.count("\n", 0, match.start())
-            if not any(REASON.search(text) for text in lines[max(0, line - 1):line + 1]):
+            if not has_reason(name, match.start()):
                 report(name, match.start(), "TextFieldState() is not saved. Use rememberTextFieldState(), "
                                             "or say why not on this line: `// typed text: <reason>`.")
     for name, _, body, start, _ in functions:
-        unsaved = {state: bool(is_true) for state, is_true in UNSAVED.findall(body)}
+        unsaved = {match[1]: start + match.start() for match in UNSAVED.finditer(body) if not has_reason(name, start + match.start())}
         for match in GUARD.finditer(body) if unsaved else ():
-            for condition, code, is_else in guarded(body, match):
-                if not FIELD.search(code) and asks.isdisjoint(called(name, code)):
-                    continue
-                for state in sorted(unsaved.keys() & set(re.findall(r"\w+", condition))):
-                    if holds_at_start(state, unsaved[state], condition) == is_else:
-                        report(name, start + match.start(), f"`{state}` shows a text field and is not saved. Use rememberSaveable.")
+            condition, code = guarded(body, match)
+            if FIELD.search(code) or not asks.isdisjoint(called(name, code)):
+                for state in unsaved.keys() & set(re.findall(r"\w+", condition)):
+                    report(name, unsaved[state], f"`{state}` decides whether a text field shows, and is not saved. Use rememberSaveable, "
+                                                 "or say why not on this line: `// typed text: <reason>`.")
     return sorted(set(found))
 
 
