@@ -15,11 +15,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** Android closes an app in the background and later starts it again with nothing but the state it saved. */
+/** Android closes an app in the background and starts it again, here on a phone turned sideways, with nothing but the state it saved. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "w411dp-h891dp")
 class TypedTextTest {
     @get:Rule
     val compose = createEmptyComposeRule()
@@ -39,6 +40,7 @@ class TypedTextTest {
         parcel.setDataPosition(0)
         val saved = parcel.readBundle(MainActivity::class.java.classLoader)
         parcel.recycle()
+        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
         activity = Robolectric.buildActivity(MainActivity::class.java).setup(saved)
     }
 

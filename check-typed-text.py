@@ -70,7 +70,10 @@ def block_at(code: str, at: int) -> int:
     line = code.find("\n", at)
     line = line if line >= 0 else len(code)
     bracket = re.compile(r"[({]").search(code, at, line)
-    return closing(code, bracket.start()) if bracket else line
+    if not bracket:
+        return line
+    end = closing(code, bracket.start())
+    return closing(code, trailing.end()) if (trailing := re.compile(r"[ \t]*(?=\{)").match(code, end)) else end
 
 
 def is_off(state: str, condition: str) -> bool:

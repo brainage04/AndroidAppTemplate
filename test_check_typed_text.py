@@ -27,6 +27,7 @@ LOST = {
     "a dialog of a chosen item": (DIALOG + "fun A() {\n    var chosen by remember { mutableStateOf<Item?>(null) }\n    chosen?.let { NameDialog() }\n}", ["a.kt:7"]),
     "a dialog behind else": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (!open) Menu() else NameDialog()\n}", ["a.kt:7"]),
     "a dialog in a when without a subject": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    when {\n        open -> NameDialog()\n        else -> Menu()\n    }\n}", ["a.kt:7"]),
+    "a field in a trailing lambda": ("fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) Form(title) { OutlinedTextField(state = name) }\n}", ["a.kt:3"]),
     "a dialog in a state object": (DIALOG + "fun A() {\n    val open = remember { mutableStateOf(false) }\n    if (open.value) NameDialog()\n}", ["a.kt:7"]),
 }
 

@@ -49,7 +49,7 @@ The desktop app takes `desktopApp/src/main/resources/icon.png`, 256 x 256 pixels
 
 ## Text fields
 
-Android rebuilds the screen on a rotation, and closes the app in the background when it needs memory. A text field with `state = rememberTextFieldState()` keeps its text through both. The dialog or page around it is kept by `rememberSaveable`.
+Android rebuilds the screen on a rotation, and closes the app in the background when it needs memory. A text field with `state = rememberTextFieldState()` keeps its text through both. The dialog or page around it is kept by `rememberSaveable`. Compose finds both again by their place in the tree, so a layout for a wide screen must not put them in another branch.
 
 `check-typed-text.py` runs before every Android build and fails when a field or its dialog would be lost. A password belongs in an `OutlinedSecureTextField` and stays out of the saved state, with the reason on its line:
 
