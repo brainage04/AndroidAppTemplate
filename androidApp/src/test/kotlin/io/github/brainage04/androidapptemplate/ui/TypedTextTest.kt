@@ -10,12 +10,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import io.github.brainage04.androidapptemplate.MainActivity
 import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 
 /** Android closes an app in the background and starts it again, here on a phone turned sideways, with nothing but the state it saved. */
@@ -25,7 +27,12 @@ class TypedTextTest {
     @get:Rule
     val compose = createEmptyComposeRule()
 
-    private var activity = Robolectric.buildActivity(MainActivity::class.java).setup()
+    private lateinit var activity: ActivityController<MainActivity>
+
+    @Before
+    fun open() {
+        activity = Robolectric.buildActivity(MainActivity::class.java).setup()
+    }
 
     @After
     fun close() {
