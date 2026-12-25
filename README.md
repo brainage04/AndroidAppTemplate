@@ -47,6 +47,18 @@ The desktop app takes `desktopApp/src/main/resources/icon.png`, 256 x 256 pixels
 
 `python3 check-launcher-icon.py PATH` checks any app.
 
+## Text fields
+
+Android rebuilds the screen on a rotation, and closes the app in the background when it needs memory. A text field with `state = rememberTextFieldState()` keeps its text through both. The dialog or page around it is kept by `rememberSaveable`.
+
+`check-typed-text.py` runs before every Android build and fails when a field or its dialog would be lost. A password belongs in an `OutlinedSecureTextField` and stays out of the saved state, with the reason on its line:
+
+```kotlin
+val password = remember { TextFieldState() } // typed text: a password is never saved
+```
+
+`python3 check-typed-text.py PATH` checks any app.
+
 ## Checks on GitHub
 
 Keep Kotlin at the newest stable version, also where CodeQL cannot read it yet. In a public app repo, leave `java-kotlin` out of the CodeQL languages until [issue 1](https://github.com/brainage04/AndroidAppTemplate/issues/1) is closed, and keep the other languages on. Android lint runs in `./gradlew check` and covers the app until then.
@@ -54,5 +66,5 @@ Keep Kotlin at the newest stable version, also where CodeQL cannot read it yet. 
 ## Test the generator
 
 ```sh
-python3 -B -m unittest test_create_app.py
+python3 -B -m unittest test_create_app.py test_check_typed_text.py
 ```

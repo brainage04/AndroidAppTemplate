@@ -1,0 +1,75 @@
+import importlib.util
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent / "check-typed-text.py"
+SPEC = importlib.util.spec_from_file_location("check_typed_text", SCRIPT)
+CHECK = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(CHECK)
+
+DIALOG = "@Composable\nfun NameDialog() {\n    AlertDialog(text = { OutlinedTextField(state = rememberTextFieldState()) })\n}\n"
+
+LOST = {
+    "value by name": ("fun A() {\n    OutlinedTextField(value = text, onValueChange = { text = it })\n}", ["a.kt:2"]),
+    "value by position": ("fun A() {\n    TextField(text, { text = it })\n}", ["a.kt:2"]),
+    "a state of something inside the field": ("fun A() {\n    TextField(text, { text = it }, label = { Label(state = open) })\n}", ["a.kt:2"]),
+    "a password by value": ("fun A() {\n    BasicSecureTextField(value = text)\n}", ["a.kt:2"]),
+    "a search bar by value": ("fun A() {\n    SearchBarDefaults.InputField(query = text, onQueryChange = {})\n}", ["a.kt:2"]),
+    "a state that is only remembered": ("fun A() {\n    val name = remember { TextFieldState() }\n}", ["a.kt:2"]),
+    "a state after a saved one": ("fun A() {\n    val a = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState() }\n    val b = TextFieldState()\n}", ["a.kt:3"]),
+    "a string that looks like a reason": ('fun A() {\n    val name = TextFieldState("typed text: none")\n}', ["a.kt:2"]),
+    "a dialog": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) NameDialog()\n}", ["a.kt:7"]),
+    "a dialog in a block": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) {\n        NameDialog()\n    }\n}", ["a.kt:7"]),
+    "a dialog two calls away": (DIALOG + "fun B() = NameDialog()\n\nfun A() {\n    var page by remember(key) { mutableIntStateOf(0) }\n    when (page) {\n        1 -> B()\n    }\n}", ["a.kt:9"]),
+    "a dialog of a chosen item": (DIALOG + "fun A() {\n    var chosen by remember { mutableStateOf<Item?>(null) }\n    chosen?.let { NameDialog() }\n}", ["a.kt:7"]),
+    "a dialog in a state object": (DIALOG + "fun A() {\n    val open = remember { mutableStateOf(false) }\n    if (open.value) NameDialog()\n}", ["a.kt:7"]),
+}
+
+KEPT = {
+    "a saved field": DIALOG,
+    "a saved dialog": DIALOG + "fun A() {\n    var open by rememberSaveable { mutableStateOf(false) }\n    if (open) NameDialog()\n}",
+    "a state that starts over with another folder": "fun A() {\n    val folder = rememberSaveable(root.path(), saver = TextFieldState.Saver) { TextFieldState(root.path()) }\n}",
+    "a password with its reason": "fun A() {\n    val password = remember { TextFieldState() } // typed text: a password is never saved\n    OutlinedSecureTextField(state = password)\n}",
+    "a reason on the line before": "class Form {\n    // typed text: saved by Form.Saver\n    val name = TextFieldState()\n}",
+    "a component of the app": "@Composable\nfun OutlinedTextField(state: TextFieldState) = Unit",
+    "a slider": "fun A() {\n    Slider(value = level, onValueChange = { level = it })\n}",
+    "a menu without a field": DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) Menu()\n    NameDialog()\n}",
+    "words in a comment and a string": 'fun A() {\n    // TextField(value = text)\n    Text("TextField(value = text)")\n}',
+}
+
+
+class CheckTypedTextTest(unittest.TestCase):
+    def test_what_would_be_lost_is_named_with_its_line(self):
+        for name, (code, places) in LOST.items():
+            with self.subTest(name):
+                self.assertEqual([problem.split(": ")[0] for problem in CHECK.problems({"a.kt": code})], places)
+
+    def test_what_is_kept_passes(self):
+        for name, code in KEPT.items():
+            with self.subTest(name):
+                self.assertEqual(CHECK.problems({"a.kt": code}), [])
+
+    def test_a_dialog_from_another_file_counts(self):
+        code = "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) NameDialog()\n}"
+        self.assertEqual(len(CHECK.problems({"a.kt": code, "b.kt": DIALOG})), 1)
+
+    def test_a_project_fails_for_its_app_and_not_for_its_tests(self):
+        lost = LOST["value by name"][0]
+        with tempfile.TemporaryDirectory() as directory:
+            for source_set, code in (("main", DIALOG), ("test", lost), ("androidTest", lost)):
+                path = Path(directory, "app/src", source_set, "A.kt")
+                path.parent.mkdir(parents=True)
+                path.write_text(code, encoding="utf-8")
+            command = [sys.executable, str(SCRIPT), directory]
+            self.assertEqual(subprocess.run(command, capture_output=True).returncode, 0)
+            Path(directory, "app/src/main/A.kt").write_text(lost, encoding="utf-8")
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stderr.count(":2: OutlinedTextField has no `state =`"), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
