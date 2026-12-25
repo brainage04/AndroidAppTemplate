@@ -28,6 +28,9 @@ LOST = {
     "a dialog of a chosen item": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(null) }\n    open?.let { NameDialog() }\n}", ["a.kt:6"]),
     "a dialog that replaces what is open at the start": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(true) }\n    if (!open) NameDialog()\n}", ["a.kt:6"]),
     "a field in a trailing lambda": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) Form(title) { OutlinedTextField(state = name) }\n}", ["a.kt:6"]),
+    "a dialog at the end of a chain": (DIALOG + "fun A() {\n    var busy by remember { mutableStateOf(false) }\n    if (busy) {\n        Spinner()\n    } else if (isEmpty) {\n        Menu()\n    } else {\n        NameDialog()\n    }\n}", ["a.kt:6"]),
+    "a dialog in the middle of a chain": (DIALOG + "fun A() {\n    var busy by remember { mutableStateOf(false) }\n    if (busy) Spinner() else if (isNew) NameDialog()\n}", ["a.kt:6"]),
+    "a state below the reason of another": ("fun A() {\n    val a = TextFieldState() // typed text: a password is never saved\n    val b = TextFieldState()\n}", ["a.kt:3"]),
     "a dialog two calls away": (DIALOG + "fun B() = NameDialog()\n\nfun A() {\n    var page by remember(key) { mutableIntStateOf(0) }\n    when (page) {\n        1 -> B()\n    }\n}", ["a.kt:8"]),
     "a dialog in a state object": (DIALOG + "fun A() {\n    val open = remember { mutableStateOf(false) }\n    if (open.value) NameDialog()\n}", ["a.kt:6"]),
 }

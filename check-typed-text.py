@@ -15,6 +15,8 @@ CALL = re.compile(r"\b([A-Z]\w*)\s*[({]")
 SAVED_STATE = re.compile(r"\brememberSaveable\s*\((?:[^()]|\([^()]*\))*\bTextFieldState\.Saver\b(?:[^()]|\([^()]*\))*\)\s*\{\s*$")
 UNSAVED = re.compile(r"\bva[lr]\s+(\w+)\b[^=\n{}]*?(?:\bby|=)\s*remember\s*(?:\([^(){}]*(?:\([^()]*\)[^(){}]*)*\)\s*)?\{\s*mutable\w*StateOf\b")
 GUARD = re.compile(r"\b(if|when)\s*(?=[({])|\b(\w+)(?:\.value)?\?\.(?:let|run|also)\s*(?=\{)")
+IF = re.compile(r"(if|when)\s*(?=\()")
+SPACE = re.compile(r"\s*")
 ELSE = re.compile(r"\s*\belse\b\s*")
 LITERAL = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*|/\*[\s\S]*?\*/')
 BRANCH = re.compile(r"([^\n;{}]*)->")
@@ -64,9 +66,13 @@ def body_after(code: str, at: int) -> str:
 
 
 def block_at(code: str, at: int) -> int:
-    """The position after the block or the call that starts at `at`."""
+    """The position after the block, the call or the whole chain of `if` and `else` that starts at `at`."""
     if code[at:at + 1] == "{":
         return closing(code, at)
+    if condition := IF.match(code, at):
+        end = block_at(code, SPACE.match(code, closing(code, condition.end())).end())
+        other = ELSE.match(code, end) if condition[1] == "if" else None
+        return block_at(code, other.end()) if other else end
     line = code.find("\n", at)
     line = line if line >= 0 else len(code)
     bracket = re.compile(r"[({]").search(code, at, line)
@@ -85,11 +91,7 @@ def guarded(code: str, match: re.Match) -> tuple[str, str]:
         inside = code[start:closing(code, start)]
         return " ".join(BRANCH.findall(inside)), inside
     end = closing(code, start)
-    first = re.compile(r"\s*").match(code, end).end()
-    last = block_at(code, first)
-    if match[1] == "if" and (other := ELSE.match(code, last)):
-        last = block_at(code, other.end())
-    return code[start:end], code[first:last]
+    return code[start:end], code[end:block_at(code, match.start())]
 
 
 def problems(sources: dict[str, str]) -> list[str]:
@@ -123,8 +125,9 @@ def problems(sources: dict[str, str]) -> list[str]:
         found.append(f"{name}:{codes[name].count(chr(10), 0, at) + 1}: {text}")
 
     def has_reason(name: str, at: int) -> bool:
-        line = codes[name].count("\n", 0, at)
-        return any(REASON.search(text) for text in sources[name].splitlines()[max(0, line - 1):line + 1])
+        """A reason stands on the line itself or alone on the line before."""
+        lines, line = sources[name].splitlines(), codes[name].count("\n", 0, at)
+        return bool(REASON.search(lines[line]) or line and REASON.match(lines[line - 1].strip()))
 
     for name, code in codes.items():
         for match in FIELD.finditer(code):
