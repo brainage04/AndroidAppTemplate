@@ -25,6 +25,8 @@ LOST = {
     "a dialog in a block": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) {\n        NameDialog()\n    }\n}", ["a.kt:7"]),
     "a dialog two calls away": (DIALOG + "fun B() = NameDialog()\n\nfun A() {\n    var page by remember(key) { mutableIntStateOf(0) }\n    when (page) {\n        1 -> B()\n    }\n}", ["a.kt:9"]),
     "a dialog of a chosen item": (DIALOG + "fun A() {\n    var chosen by remember { mutableStateOf<Item?>(null) }\n    chosen?.let { NameDialog() }\n}", ["a.kt:7"]),
+    "a dialog behind else": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (!open) Menu() else NameDialog()\n}", ["a.kt:7"]),
+    "a dialog in a when without a subject": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    when {\n        open -> NameDialog()\n        else -> Menu()\n    }\n}", ["a.kt:7"]),
     "a dialog in a state object": (DIALOG + "fun A() {\n    val open = remember { mutableStateOf(false) }\n    if (open.value) NameDialog()\n}", ["a.kt:7"]),
 }
 
@@ -37,6 +39,7 @@ KEPT = {
     "a component of the app": "@Composable\nfun OutlinedTextField(state: TextFieldState) = Unit",
     "a slider": "fun A() {\n    Slider(value = level, onValueChange = { level = it })\n}",
     "a menu without a field": DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) Menu()\n    NameDialog()\n}",
+    "a field that a spinner replaces": DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) Spinner() else NameDialog()\n    if (!open) NameDialog()\n}",
     "words in a comment and a string": 'fun A() {\n    // TextField(value = text)\n    Text("TextField(value = text)")\n}',
 }
 
@@ -56,11 +59,17 @@ class CheckTypedTextTest(unittest.TestCase):
         code = "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) NameDialog()\n}"
         self.assertEqual(len(CHECK.problems({"a.kt": code, "b.kt": DIALOG})), 1)
 
+    def test_a_private_function_of_another_file_does_not_count(self):
+        code = "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) NameDialog()\n}\n"
+        private = DIALOG.replace("fun NameDialog", "private fun NameDialog")
+        self.assertEqual(CHECK.problems({"a.kt": code + "\n@Composable\nprivate fun NameDialog() {\n    Menu()\n}", "b.kt": private}), [])
+        self.assertEqual(CHECK.problems({"a.kt": code + "\n@Composable\nprivate fun NameDialog() {\n    Menu()\n}", "b.kt": DIALOG}), [])
+
     def test_a_project_fails_for_its_app_and_not_for_its_tests(self):
         lost = LOST["value by name"][0]
         with tempfile.TemporaryDirectory() as directory:
-            for source_set, code in (("main", DIALOG), ("test", lost), ("androidTest", lost)):
-                path = Path(directory, "app/src", source_set, "A.kt")
+            for source_set, code in (("app/src/main", DIALOG), ("app/src/test", lost), ("app/src/androidTest", lost), ("src/test", lost)):
+                path = Path(directory, source_set, "A.kt")
                 path.parent.mkdir(parents=True)
                 path.write_text(code, encoding="utf-8")
             command = [sys.executable, str(SCRIPT), directory]

@@ -14,11 +14,13 @@ FUNCTION = re.compile(r"\bfun\s+(?:<[^>]*>\s*)?(?:[\w.<>?*, ]+\.)?(\w+)\s*(?=\()
 CALL = re.compile(r"\b([A-Z]\w*)\s*[({]")
 SAVED_STATE = re.compile(r"\brememberSaveable\s*\((?:[^()]|\([^()]*\))*\bTextFieldState\.Saver\b(?:[^()]|\([^()]*\))*\)\s*\{\s*$")
 UNSAVED = re.compile(r"\bva[lr]\s+(\w+)\b[^=\n{}]*?(?:\bby|=)\s*remember\s*(?:\([^(){}]*(?:\([^()]*\)[^(){}]*)*\)\s*)?\{\s*mutable\w*StateOf\b")
-GUARD = re.compile(r"\b(?:if|when)\s*(?=\()|\b(\w+)(?:\.value)?\?\.(?:let|run|also)\s*(?=\{)")
+GUARD = re.compile(r"\b(if|when)\s*(?=[({])|\b(\w+)(?:\.value)?\?\.(?:let|run|also)\s*(?=\{)")
+ELSE = re.compile(r"\s*\belse\b\s*")
+BRANCH = re.compile(r"([^\n;{}]*)->\s*")
 LITERAL = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*|/\*[\s\S]*?\*/')
 PAIRS = {"(": ")", "{": "}", "[": "]"}
 SAVED_STATE_LENGTH = 400
-SKIPPED = re.compile(r"(?:^|/)(?:build|\.[^/]+)/|/src/(?:test|\w+Test)/")
+SKIPPED = re.compile(r"(?:^|/)(?:build|\.[^/]+|src/(?:test|\w+Test))/")
 
 
 def without_literals(text: str) -> str:
@@ -61,35 +63,66 @@ def body_after(code: str, at: int) -> str:
     return code[at:end.start() if end else len(code)]
 
 
-def guarded_by(code: str, match: re.Match) -> tuple[str, str]:
-    """What a condition asks, and the code that only runs when it holds."""
-    if match[1]:
-        return match[1], code[match.end():closing(code, match.end())]
-    end = closing(code, match.end())
-    rest = re.compile(r"\s*").match(code, end).end()
-    if rest < len(code) and code[rest] == "{":
-        return code[match.end():end], code[rest:closing(code, rest)]
-    line = code.find("\n", rest)
-    bracket = re.compile(r"[({]").search(code, rest, line if line >= 0 else len(code))
-    return code[match.end():end], code[rest:closing(code, bracket.start()) if bracket else line]
+def block_at(code: str, at: int) -> int:
+    """The position after the block or the call that starts at `at`."""
+    if code[at:at + 1] == "{":
+        return closing(code, at)
+    line = code.find("\n", at)
+    line = line if line >= 0 else len(code)
+    bracket = re.compile(r"[({]").search(code, at, line)
+    return closing(code, bracket.start()) if bracket else line
+
+
+def is_off(state: str, condition: str) -> bool:
+    """Whether the condition holds while the state is still false or null, as it is again after a restart."""
+    return bool(re.search(rf"!\s*{state}\b|\b{state}(?:\.value)?\s*==\s*(?:null|false)\b", condition))
+
+
+def guarded(code: str, match: re.Match) -> list[tuple[str, str, bool]]:
+    """Each condition, the code behind it, and whether that code runs when the condition does not hold."""
+    start = match.end()
+    if match[2]:
+        return [(match[2], code[start:closing(code, start)], False)]
+    if code[start] == "{":
+        inside = code[:closing(code, start)]
+        return [] if match[1] == "if" else [
+            (branch[1], inside[branch.end():block_at(inside, branch.end())], False) for branch in BRANCH.finditer(inside, start + 1)
+        ]
+    end = closing(code, start)
+    condition, first = code[start:end], re.compile(r"\s*").match(code, end).end()
+    last = block_at(code, first)
+    found = [(condition, code[first:last], False)]
+    if match[1] == "if" and (other := ELSE.match(code, last)):
+        found.append((condition, code[other.end():block_at(code, other.end())], True))
+    return found
 
 
 def problems(sources: dict[str, str]) -> list[str]:
     found = []
     codes = {name: without_literals(text) for name, text in sources.items()}
-    functions = [
-        (name, match[1], (body := body_after(code, closing(code, match.end()))), code.index(body, match.end()))
-        for name, code in codes.items() for match in FUNCTION.finditer(code)
-    ]
-    calls = {}
-    for _, function, body, _ in functions:
-        calls.setdefault(function, set()).update(CALL.findall(body))
-    asks = {function for _, function, body, _ in functions if FIELD.search(body)}
-    while more := {function for function, called in calls.items() if called & asks} - asks:
-        asks |= more
+    functions = []
+    for name, code in codes.items():
+        for match in FUNCTION.finditer(code):
+            body = body_after(code, closing(code, match.end()))
+            is_private = bool(re.search(r"\bprivate\b[^\n]*$", code[:match.start()]))
+            functions.append((name, match[1], body, code.index(body, match.end()), is_private))
+    own = {(name, function) for name, function, *_ in functions}
+    shared = {}
+    for name, function, _, _, is_private in functions:
+        if not is_private:
+            shared.setdefault(function, set()).add((name, function))
 
-    def has_field(code: str) -> bool:
-        return bool(FIELD.search(code)) or not asks.isdisjoint(CALL.findall(code))
+    def called(name: str, code: str) -> set[tuple[str, str]]:
+        """A file's own function hides one of the same name elsewhere."""
+        return {target for function in CALL.findall(code)
+                for target in ([(name, function)] if (name, function) in own else shared.get(function, ()))}
+
+    calls = {}
+    for name, function, body, *_ in functions:
+        calls.setdefault((name, function), set()).update(called(name, body))
+    asks = {(name, function) for name, function, body, *_ in functions if FIELD.search(body)}
+    while more := {function for function, targets in calls.items() if targets & asks} - asks:
+        asks |= more
 
     def report(name: str, at: int, text: str) -> None:
         found.append(f"{name}:{codes[name].count(chr(10), 0, at) + 1}: {text}")
@@ -108,13 +141,15 @@ def problems(sources: dict[str, str]) -> list[str]:
             if not any(REASON.search(text) for text in lines[max(0, line - 1):line + 1]):
                 report(name, match.start(), "TextFieldState() is not saved. Use rememberTextFieldState(), "
                                             "or say why not on this line: `// typed text: <reason>`.")
-    for name, _, body, start in functions:
+    for name, _, body, start, _ in functions:
         unsaved = set(UNSAVED.findall(body))
         for match in GUARD.finditer(body) if unsaved else ():
-            condition, guarded = guarded_by(body, match)
-            for state in sorted(unsaved & set(re.findall(r"\w+", condition))):
-                if has_field(guarded):
-                    report(name, start + match.start(), f"`{state}` shows a text field and is not saved. Use rememberSaveable.")
+            for condition, code, is_else in guarded(body, match):
+                if not FIELD.search(code) and asks.isdisjoint(called(name, code)):
+                    continue
+                for state in sorted(unsaved & set(re.findall(r"\w+", condition))):
+                    if is_off(state, condition) == is_else:
+                        report(name, start + match.start(), f"`{state}` shows a text field and is not saved. Use rememberSaveable.")
     return sorted(set(found))
 
 
@@ -122,7 +157,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", nargs="?", type=Path, default=Path(__file__).resolve().parent)
     project = parser.parse_args().project
-    files = {str(path.relative_to(project)): path for path in sorted(project.rglob("*.kt"))}
+    files = {path.relative_to(project).as_posix(): path for path in sorted(project.rglob("*.kt"))}
     sources = {name: path.read_text(encoding="utf-8") for name, path in files.items() if not SKIPPED.search(name)}
     if not sources:
         parser.error(f"no Kotlin sources in {project}")
