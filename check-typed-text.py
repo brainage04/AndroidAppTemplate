@@ -13,7 +13,7 @@ REASON = re.compile(r"//\s*typed text:\s*\S")
 FUNCTION = re.compile(r"\bfun\s+(?:<[^>]*>\s*)?(?:[\w.<>?*, ]+\.)?(\w+)\s*(?=\()")
 CALL = re.compile(r"\b([A-Z]\w*)\s*[({]")
 SAVED_STATE = re.compile(r"\brememberSaveable\s*\((?:[^()]|\([^()]*\))*\bTextFieldState\.Saver\b(?:[^()]|\([^()]*\))*\)\s*\{\s*$")
-UNSAVED = re.compile(r"\bva[lr]\s+(\w+)\b[^=\n{}]*?(?:\bby|=)\s*remember\s*(?:\([^(){}]*(?:\([^()]*\)[^(){}]*)*\)\s*)?\{\s*mutable\w*StateOf\b")
+UNSAVED = re.compile(r"\bva[lr]\s+(\w+)\b[^=\n{}]*?(?:\bby|=)\s*remember\s*(?:\([^(){}]*(?:\([^()]*\)[^(){}]*)*\)\s*)?\{\s*mutable\w*StateOf\b(?:<[^()]*>)?\s*(?:\(\s*(true)\s*\))?")
 GUARD = re.compile(r"\b(if|when)\s*(?=[({])|\b(\w+)(?:\.value)?\?\.(?:let|run|also)\s*(?=\{)")
 ELSE = re.compile(r"\s*\belse\b\s*")
 BRANCH = re.compile(r"([^\n;{}]*)->\s*")
@@ -76,9 +76,10 @@ def block_at(code: str, at: int) -> int:
     return closing(code, trailing.end()) if (trailing := re.compile(r"[ \t]*(?=\{)").match(code, end)) else end
 
 
-def is_off(state: str, condition: str) -> bool:
-    """Whether the condition holds while the state is still false or null, as it is again after a restart."""
-    return bool(re.search(rf"!\s*{state}\b|\b{state}(?:\.value)?\s*==\s*(?:null|false)\b", condition))
+def holds_at_start(state: str, starts_true: bool, condition: str) -> bool:
+    """Whether the condition holds with the state's first value, which it has again after a restart."""
+    is_negated = bool(re.search(rf"!\s*{state}\b|\b{state}(?:\.value)?\s*==\s*(?:null|false)\b", condition))
+    return is_negated != starts_true
 
 
 def guarded(code: str, match: re.Match) -> list[tuple[str, str, bool]]:
@@ -145,13 +146,13 @@ def problems(sources: dict[str, str]) -> list[str]:
                 report(name, match.start(), "TextFieldState() is not saved. Use rememberTextFieldState(), "
                                             "or say why not on this line: `// typed text: <reason>`.")
     for name, _, body, start, _ in functions:
-        unsaved = set(UNSAVED.findall(body))
+        unsaved = {state: bool(is_true) for state, is_true in UNSAVED.findall(body)}
         for match in GUARD.finditer(body) if unsaved else ():
             for condition, code, is_else in guarded(body, match):
                 if not FIELD.search(code) and asks.isdisjoint(called(name, code)):
                     continue
-                for state in sorted(unsaved & set(re.findall(r"\w+", condition))):
-                    if is_off(state, condition) == is_else:
+                for state in sorted(unsaved.keys() & set(re.findall(r"\w+", condition))):
+                    if holds_at_start(state, unsaved[state], condition) == is_else:
                         report(name, start + match.start(), f"`{state}` shows a text field and is not saved. Use rememberSaveable.")
     return sorted(set(found))
 
