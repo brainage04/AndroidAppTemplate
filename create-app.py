@@ -12,7 +12,7 @@ from xml.sax.saxutils import escape
 TEMPLATE_PROJECT = "AndroidAppTemplate"
 TEMPLATE_PACKAGE = "io.github.brainage04.androidapptemplate"
 TEMPLATE_LABEL = "Android App Template"
-TEMPLATE_ONLY_FILES = ("README.md", "test_create_app.py", Path(__file__).name)
+TEMPLATE_ONLY_FILES = ("README.md", "test_create_app.py", "test_check_typed_text.py", Path(__file__).name)
 SIGNING_KEY_DAYS = 30 * 365
 TEXT_SUFFIXES = {".kt", ".kts", ".plist", ".properties", ".pro", ".toml", ".xcconfig", ".xml"}
 
