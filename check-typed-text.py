@@ -17,7 +17,7 @@ UNSAVED = re.compile(r"\bva[lr]\s+(\w+)\b[^=\n{}]*?(?:\bby|=)\s*remember\s*(?:\(
 GUARD = re.compile(r"\b(if|when)\s*(?=[({])|\b(\w+)(?:\.value)?\?\.(?:let|run|also)\s*(?=\{)")
 IF = re.compile(r"(if|when)\s*(?=\()")
 SPACE = re.compile(r"\s*")
-ELSE = re.compile(r"\s*\belse\b\s*")
+ELSE = re.compile(r"\s*\belse\b(?!\s*->)\s*")
 LITERAL = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*|/\*[\s\S]*?\*/')
 BRANCH = re.compile(r"([^\n;{}]*)->")
 PAIRS = {"(": ")", "{": "}", "[": "]"}
