@@ -20,6 +20,7 @@ kotlin {
 dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
+    testImplementation(libs.junit)
 }
 
 val installerIcons by tasks.registering {
