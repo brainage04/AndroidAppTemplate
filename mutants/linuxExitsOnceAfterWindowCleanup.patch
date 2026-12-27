@@ -1,0 +1,13 @@
+diff --git a/desktopApp/src/main/kotlin/io/github/brainage04/androidapptemplate/Main.kt b/desktopApp/src/main/kotlin/io/github/brainage04/androidapptemplate/Main.kt
+index 99950a8..74d2bc0 100644
+--- a/desktopApp/src/main/kotlin/io/github/brainage04/androidapptemplate/Main.kt
++++ b/desktopApp/src/main/kotlin/io/github/brainage04/androidapptemplate/Main.kt
+@@ -26,7 +26,7 @@ fun main() = runDesktopApp(System.getProperty("os.name"), ::exitLinux) { exitPro
+ internal fun runDesktopApp(os: String, exitLinux: (Int) -> Unit, runWindow: (exitProcessOnExit: Boolean) -> Unit) {
+     val linux = os == "Linux"
+     runWindow(!linux)
+-    if (linux) exitLinux(0)
++    if (linux) exitLinux(1)
+ }
+ 
+ // Skip native exit handlers to avoid the reported libGLX hang on X11.
