@@ -4,6 +4,7 @@
 import argparse
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 FIELD = re.compile(r"\b((?:Outlined|Basic)?(?:Secure)?TextField|InputField)\s*(?=\()")
@@ -82,16 +83,18 @@ def block_at(code: str, at: int) -> int:
     return closing(code, trailing.end()) if (trailing := re.compile(r"[ \t]*(?=\{)").match(code, end)) else end
 
 
-def guarded(code: str, match: re.Match) -> tuple[str, str]:
-    """What a condition asks, and all the code that it decides about."""
+def guarded(code: str, match: re.Match) -> Iterator[tuple[str, str]]:
+    """Each condition and the code whose visibility it controls."""
     start = match.end()
     if match[2]:
-        return match[2], code[start:closing(code, start)]
-    if code[start] == "{":  # `when` without a subject: every branch has a condition of its own
-        inside = code[start:closing(code, start)]
-        return " ".join(BRANCH.findall(inside)), inside
-    end = closing(code, start)
-    return code[start:end], code[end:block_at(code, match.start())]
+        yield match[2], code[start:closing(code, start)]
+    elif code[start] == "{":
+        end = closing(code, start)
+        for branch in BRANCH.finditer(code, start + 1, end):
+            yield branch[1], code[branch.end():end]
+    else:
+        end = closing(code, start)
+        yield code[start:end], code[end:block_at(code, match.start())]
 
 
 def problems(sources: dict[str, str]) -> list[str]:
@@ -144,11 +147,12 @@ def problems(sources: dict[str, str]) -> list[str]:
     for name, _, body, start, _ in functions:
         unsaved = {match[1]: start + match.start() for match in UNSAVED.finditer(body) if not has_reason(name, start + match.start())}
         for match in GUARD.finditer(body) if unsaved else ():
-            condition, code = guarded(body, match)
-            if FIELD.search(code) or not asks.isdisjoint(called(name, code)):
-                for state in unsaved.keys() & set(re.findall(r"\w+", condition)):
-                    report(name, unsaved[state], f"`{state}` decides whether a text field shows, and is not saved. Use rememberSaveable, "
-                                                 "or say why not on this line: `// typed text: <reason>`.")
+            for condition, code in guarded(body, match):
+                states = unsaved.keys() & set(re.findall(r"\w+", condition))
+                if states and (FIELD.search(code) or not asks.isdisjoint(called(name, code))):
+                    for state in states:
+                        report(name, unsaved[state], f"`{state}` decides whether a text field shows, and is not saved. Use rememberSaveable, "
+                                                     "or say why not on this line: `// typed text: <reason>`.")
     return sorted(set(found))
 
 
