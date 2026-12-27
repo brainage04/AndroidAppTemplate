@@ -14,7 +14,7 @@ plugins {
 }
 
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(25)
 }
 
 dependencies {
@@ -50,6 +50,8 @@ val installerIcons by tasks.registering {
 compose.desktop {
     application {
         mainClass = "io.github.brainage04.androidapptemplate.MainKt"
+        javaHome = javaToolchains.launcherFor(java.toolchain).get().metadata.installationPath.asFile.absolutePath
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
         nativeDistributions {
             targetFormats(TargetFormat.AppImage, TargetFormat.Dmg, TargetFormat.Msi)
             packageName = "AndroidAppTemplate"
