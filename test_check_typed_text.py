@@ -44,6 +44,7 @@ KEPT = {
     "a component of the app": "@Composable\nfun OutlinedTextField(state: TextFieldState) = Unit",
     "a slider": "fun A() {\n    Slider(value = level, onValueChange = { level = it })\n}",
     "a menu without a field": DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) Menu()\n    NameDialog()\n}",
+    "a dialog in a separate when branch": DIALOG + "fun A(tab: Int) {\n    var showTooltip by remember { mutableStateOf(false) }\n    when (tab) {\n        0 -> if (showTooltip) Tooltip()\n        else -> NameDialog()\n    }\n}",
     "a field that a spinner replaces": DIALOG + "fun A() {\n    var busy by remember { mutableStateOf(false) } // typed text: nothing is loading after a restart\n    if (busy) Spinner() else NameDialog()\n}",
     "words in a comment and a string": 'fun A() {\n    // TextField(value = text)\n    Text("TextField(value = text)")\n}',
 }
