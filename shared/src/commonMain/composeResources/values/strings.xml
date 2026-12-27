@@ -4,4 +4,8 @@
     <string name="home_subtitle">Replace this screen with your own.</string>
     <string name="home_empty_title">Nothing here yet</string>
     <string name="home_empty_body">Items you add will be listed on this screen.</string>
+    <string name="add_item">Add item</string>
+    <string name="item_name">Name</string>
+    <string name="add">Add</string>
+    <string name="cancel">Cancel</string>
 </resources>

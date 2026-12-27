@@ -76,7 +76,7 @@ baselineProfile {
     saveInSrc = true
 }
 
-val checkLauncherIcon by tasks.registering(Exec::class) {
+val checkLauncherIcon = tasks.register<Exec>("checkLauncherIcon") {
     description = "Fails until the app has a launcher icon of its own with a themed version."
     commandLine("python3", rootProject.file("check-launcher-icon.py"))
     // Only the template has create-app.py, and only the template may keep the placeholder icon.
@@ -84,6 +84,12 @@ val checkLauncherIcon by tasks.registering(Exec::class) {
     onlyIf { !isTemplate }
 }
 tasks.named("check") { dependsOn(checkLauncherIcon) }
+
+val checkTypedText = tasks.register<Exec>("checkTypedText") {
+    description = "Fails when a text field would lose what was typed."
+    commandLine("python3", rootProject.file("check-typed-text.py"))
+}
+tasks.named("preBuild") { dependsOn(checkTypedText) }
 
 dependencies {
     implementation(project(":shared"))

@@ -22,7 +22,7 @@ dependencies {
     implementation(compose.desktop.currentOs)
 }
 
-val installerIcons by tasks.registering {
+val installerIcons = tasks.register("installerIcons") {
     description = "Wraps the window icon in the formats Windows and macOS installers take."
     val png = layout.projectDirectory.file("src/main/resources/icon.png").asFile
     val folder = layout.buildDirectory.dir("icons")
