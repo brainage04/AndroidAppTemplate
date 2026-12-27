@@ -125,6 +125,7 @@ def main() -> None:
             "*.iml",
             "*.apk",
             "__pycache__",
+            "mutants",
             ".project",
             ".classpath",
             ".settings",
