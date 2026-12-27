@@ -29,8 +29,8 @@ internal fun runDesktopApp(os: String, exitLinux: (Int) -> Unit, runWindow: (exi
     if (linux) exitLinux(0)
 }
 
-// The libGLX exit handler can wait forever for AWT's X11 lock.
-// https://github.com/brainage04/androidapptemplate/issues/4
+// Skip native exit handlers to avoid the reported libGLX hang on X11.
+// https://man7.org/linux/man-pages/man2/_exit.2.html
 private fun exitLinux(status: Int) {
     val linker = Linker.nativeLinker()
     val exit = linker.defaultLookup().find("_exit").orElseThrow()
