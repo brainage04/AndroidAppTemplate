@@ -21,6 +21,8 @@ LOST = {
     "a state that is only remembered": ("fun A() {\n    val name = remember { TextFieldState() }\n}", ["a.kt:2"]),
     "a state after a saved one": ("fun A() {\n    val a = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState() }\n    val b = TextFieldState()\n}", ["a.kt:3"]),
     "a string that looks like a reason": ('fun A() {\n    val name = TextFieldState("typed text: none")\n}', ["a.kt:2"]),
+     "a comment inside the initial text": ('fun A() {\n    val name = TextFieldState("// typed text: example")\n}', ["a.kt:2"]),
+     "a comment inside a multiline string": ('val sample = """\n// typed text: example"""\nval name = TextFieldState()', ["a.kt:3"]),
     "a dialog": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) NameDialog()\n}", ["a.kt:6"]),
     "a dialog in a block": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(false) }\n    if (open) {\n        NameDialog()\n    }\n}", ["a.kt:6"]),
     "a dialog behind else": (DIALOG + "fun A() {\n    var open by remember { mutableStateOf(0) }\n    if (open == 0) Menu() else NameDialog()\n}", ["a.kt:6"]),
