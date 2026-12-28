@@ -23,6 +23,14 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v6
+      - name: Check Kotlin with Detekt
+        run: |
+          jar="$RUNNER_TEMP/detekt.jar"
+          curl -fsS https://repo.maven.apache.org/maven2/dev/detekt/detekt-cli/2.0.0-alpha.8/detekt-cli-2.0.0-alpha.8-all.jar -o "$jar"
+          echo "ccd64e300167dea08270c51b67d5aee0cf1d5f89b1be9f03da8a9dfd4f7dcc4c  $jar" | sha256sum -c
+          java -jar "$jar" --input . --build-upon-default-config --config .github/detekt.yml
+      - name: Check Kotlin tests for fixed sleeps
+        run: pipx run --spec semgrep==1.161.0 semgrep scan --metrics=off --disable-version-check --oss-only --error --strict --config .github/semgrep.yml .
       - name: Test the generator
         if: ${{ hashFiles('test_create_app.py') != '' }}
         run: python3 -B -m unittest test_create_app.py test_check_typed_text.py
@@ -43,6 +51,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: android
+          retention-days: 1
           path: |
             pictures
             androidApp/build/outputs/apk/debug/*.apk
@@ -74,6 +83,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: ${{ matrix.system }}
+          retention-days: 1
           path: |
             pictures
             app.tar.gz
@@ -98,4 +108,5 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: ios
+          retention-days: 1
           path: pictures

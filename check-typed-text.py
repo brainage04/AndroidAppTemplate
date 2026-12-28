@@ -127,10 +127,19 @@ def problems(sources: dict[str, str]) -> list[str]:
     def report(name: str, at: int, text: str) -> None:
         found.append(f"{name}:{codes[name].count(chr(10), 0, at) + 1}: {text}")
 
+    exempt = set()
+    for name, text in sources.items():
+        if "typed text:" not in text:
+            continue
+        for literal in LITERAL.finditer(text):
+            if REASON.match(literal[0]):
+                line = text.count("\n", 0, literal.start())
+                exempt.add((name, line))
+                if not text[text.rfind("\n", 0, literal.start()) + 1:literal.start()].strip():
+                    exempt.add((name, line + 1))
+
     def has_reason(name: str, at: int) -> bool:
-        """A reason stands on the line itself or alone on the line before."""
-        lines, line = sources[name].splitlines(), codes[name].count("\n", 0, at)
-        return bool(REASON.search(lines[line]) or line and REASON.match(lines[line - 1].strip()))
+        return (name, codes[name].count("\n", 0, at)) in exempt
 
     for name, code in codes.items():
         for match in FIELD.finditer(code):

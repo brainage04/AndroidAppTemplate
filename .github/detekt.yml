@@ -1,0 +1,8 @@
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+  MatchingDeclarationName:
+    active: false
+style:
+  MaxLineLength:
+    active: false

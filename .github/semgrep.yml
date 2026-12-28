@@ -1,0 +1,8 @@
+rules:
+  - id: no-thread-sleep-in-kotlin-tests
+    languages: [kotlin]
+    severity: ERROR
+    message: Wait for the expected state or advance the test clock instead of sleeping.
+    paths:
+      include: ['**/src/test/**', '**/src/*Test/**']
+    pattern: Thread.sleep(...)

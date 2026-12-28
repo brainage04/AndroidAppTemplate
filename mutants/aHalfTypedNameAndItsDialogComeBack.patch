@@ -1,0 +1,11 @@
+diff --git a/shared/src/commonMain/kotlin/io/github/brainage04/androidapptemplate/ui/App.kt b/shared/src/commonMain/kotlin/io/github/brainage04/androidapptemplate/ui/App.kt
+--- a/shared/src/commonMain/kotlin/io/github/brainage04/androidapptemplate/ui/App.kt
++++ b/shared/src/commonMain/kotlin/io/github/brainage04/androidapptemplate/ui/App.kt
+@@ -75,7 +75,6 @@ private fun HomeScreen(modifier: Modifier) {
+         AddItemDialog(
+             onAdd = { name ->
+                 items = items + name
+-                isAdding = false
+             },
+             onDismiss = { isAdding = false },
+         )
