@@ -59,9 +59,28 @@ val password = remember { TextFieldState() } // typed text: a password is never 
 
 `python3 check-typed-text.py PATH` checks any app.
 
+## Test state restoration
+
+Run `./gradlew :androidApp:testDebugUnitTest --tests '*.TypedTextTest'`. The test starts `MainActivity` again with a parcelled state bundle. It checks the draft and saved item in landscape and a cancelled draft in Arabic night mode. It does not kill the process.
+
+When you replace the sample screen, adapt the checks to your app:
+
+- Create and edit an item. Rotate the device, change the font scale, switch themes and try a right-to-left locale. Check the draft before saving and the item after saving.
+- Background the app, kill its process and reopen it from Recents. Check that the draft returns and that cancelled edits stay discarded.
+- Change the time zone across a daylight saving gap and overlap. Reboot and check that each alarm fires once at the expected time.
+- Deny notification permission, grant it and then revoke it. Check delivery and the controls that depend on permission.
+- Export a large collection and import it into an empty app. Compare the records. Repeat with low storage and check that a failed import leaves existing data intact.
+- Go offline during a save. Reconnect on a slow network and check that retrying creates no duplicates.
+
 ## Checks on GitHub
 
+The Android job runs Detekt with `.github/detekt.yml` and Semgrep Community with `.github/semgrep.yml`. Detekt allows capitalised Compose functions and leaves file names and line length to the project. Semgrep rejects `Thread.sleep` in Kotlin tests.
+
 Keep Kotlin at the newest stable version, also where CodeQL cannot read it yet. In a public app repo, leave `java-kotlin` out of the CodeQL languages until [issue 1](https://github.com/brainage04/AndroidAppTemplate/issues/1) is closed, and keep the other languages on. Android lint runs in `./gradlew check` and covers the app until then.
+
+## Check for dependency updates
+
+Run `./gradlew -I gradle/versions.init.gradle --no-configuration-cache --no-parallel dependencyUpdates`. Review `build/dependencyUpdates/report.txt` for newer versions, including previews. The init script loads the versions plugin only for this command.
 
 ## Test the generator
 

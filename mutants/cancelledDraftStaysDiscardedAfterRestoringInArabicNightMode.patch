@@ -1,0 +1,13 @@
+diff --git a/shared/src/commonMain/kotlin/io/github/brainage04/androidapptemplate/ui/App.kt b/shared/src/commonMain/kotlin/io/github/brainage04/androidapptemplate/ui/App.kt
+index 3dc58a2..03d9a52 100644
+--- a/shared/src/commonMain/kotlin/io/github/brainage04/androidapptemplate/ui/App.kt
++++ b/shared/src/commonMain/kotlin/io/github/brainage04/androidapptemplate/ui/App.kt
+@@ -97,7 +97,7 @@ private fun AddItemDialog(onAdd: (String) -> Unit, onDismiss: () -> Unit) {
+             )
+         },
+         confirmButton = {
+-            TextButton(onClick = { onAdd(name.text.trim().toString()) }, enabled = name.text.isNotBlank(), modifier = Modifier.uiTag("home", "add-confirm")) {
++            TextButton(onClick = { onAdd(name.text.trim().toString()) }, modifier = Modifier.uiTag("home", "add-confirm")) {
+                 Text(stringResource(Res.string.add))
+             }
+         },

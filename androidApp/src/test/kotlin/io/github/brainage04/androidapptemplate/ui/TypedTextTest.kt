@@ -3,6 +3,7 @@ package io.github.brainage04.androidapptemplate.ui
 import android.os.Bundle
 import android.os.Parcel
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -39,7 +40,7 @@ class TypedTextTest {
         activity.close()
     }
 
-    private fun closeAndRestore() {
+    private fun closeAndRestore(qualifiers: String = "w891dp-h411dp-land") {
         val state = Bundle()
         activity.pause().stop().saveInstanceState(state).destroy()
         val parcel = Parcel.obtain()
@@ -47,8 +48,22 @@ class TypedTextTest {
         parcel.setDataPosition(0)
         val saved = parcel.readBundle(MainActivity::class.java.classLoader)
         parcel.recycle()
-        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        RuntimeEnvironment.setQualifiers(qualifiers)
         activity = Robolectric.buildActivity(MainActivity::class.java).setup(saved)
+    }
+
+    @Test
+    fun cancelledDraftStaysDiscardedAfterRestoringInArabicNightMode() {
+        compose.onNodeWithText("Add item").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Orchard")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        closeAndRestore("ar-ldrtl-w411dp-h891dp-port-night")
+        compose.onNodeWithText("Nothing here yet").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("Add item").performClick()
+        compose.onNodeWithText("Orchard").assertDoesNotExist()
+        compose.onNodeWithText("Add").assertIsNotEnabled()
     }
 
     @Test
@@ -58,7 +73,9 @@ class TypedTextTest {
         closeAndRestore()
         compose.onNodeWithText("Orchard").assertIsDisplayed()
         compose.onNodeWithText("Add").performClick()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
         closeAndRestore()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
         compose.onNodeWithText("Orchard").assertIsDisplayed()
     }
 }

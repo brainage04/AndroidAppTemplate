@@ -1,0 +1,2 @@
+# Semgrep's default exclusions skip src/test.
+**/build/
