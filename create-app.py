@@ -6,6 +6,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -15,6 +16,34 @@ TEMPLATE_LABEL = "Android App Template"
 TEMPLATE_ONLY_FILES = ("README.md", "test_create_app.py", "test_check_typed_text.py", Path(__file__).name)
 SIGNING_KEY_DAYS = 30 * 365
 TEXT_SUFFIXES = {".kt", ".kts", ".plist", ".properties", ".pro", ".toml", ".xcconfig", ".xml"}
+KOTLIN_HARD_KEYWORDS = frozenset(
+    "as break class continue do else false for fun if in interface is null object package return "
+    "super this throw true try typealias typeof val var when while".split()
+)
+COPY_IGNORE = (
+    ".git",
+    ".omp",
+    ".signing",
+    ".gradle",
+    ".kotlin",
+    ".idea",
+    ".venv",
+    "build",
+    "local.properties",
+    "*.iml",
+    "*.apk",
+    "__pycache__",
+    "mutants",
+    "captures",
+    "pictures",
+    ".externalNativeBuild",
+    ".cxx",
+    ".DS_Store",
+    "xcuserdata",
+    ".project",
+    ".classpath",
+    ".settings",
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -31,6 +60,14 @@ def parse_args() -> argparse.Namespace:
         parser.error("project_name must be a PascalCase identifier, for example MyNewApp")
     if re.fullmatch(r"(?:[a-z][a-z0-9_]*\.)+[a-z][a-z0-9_]*", args.package_name) is None:
         parser.error("package_name must be a lowercase dotted identifier, for example io.github.brainage04.mynewapp")
+    keywords = [segment for segment in args.package_name.split(".") if segment in KOTLIN_HARD_KEYWORDS]
+    if keywords:
+        parser.error(f"package_name must not use Kotlin keywords as segments: {', '.join(keywords)}")
+    if args.app_name is not None:
+        if not args.app_name.strip():
+            parser.error("--app-name must not be blank")
+        if re.search(r"[\x00-\x1f\x7f]", args.app_name):
+            parser.error("--app-name must not contain control characters")
     return args
 
 
@@ -41,33 +78,68 @@ def prune_empty_parents(path: Path, stop: Path) -> None:
         path = parent
 
 
+def prune_empty_directories(destination: Path) -> None:
+    for path in sorted((item for item in destination.rglob("*") if item.is_dir()), key=lambda item: len(item.parts), reverse=True):
+        if not any(path.iterdir()):
+            path.rmdir()
+
+
 def move_package_trees(destination: Path, package_name: str) -> None:
+    old_parts = TEMPLATE_PACKAGE.split(".")
+    new_parts = package_name.split(".")
     for source_root in destination.glob("*/src/*/kotlin"):
-        old_directory = source_root.joinpath(*TEMPLATE_PACKAGE.split("."))
-        new_directory = source_root.joinpath(*package_name.split("."))
-        new_directory.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(old_directory), str(new_directory))
-        prune_empty_parents(old_directory.parent, source_root)
+        old_directory = source_root.joinpath(*old_parts)
+        new_directory = source_root.joinpath(*new_parts)
+        if not old_directory.is_dir() or old_directory == new_directory:
+            continue
+        # Move through a temporary directory so packages that contain or are contained by the old one work too.
+        with tempfile.TemporaryDirectory(dir=source_root) as temporary:
+            moved = Path(temporary) / "package"
+            shutil.move(str(old_directory), str(moved))
+            prune_empty_parents(old_directory.parent, source_root)
+            new_directory.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(moved), str(new_directory))
+
+
+def android_string(value: str) -> str:
+    # Android's resource parser needs these escapes before the XML parser decodes entities. `formatted="false"` on the
+    # label keeps a percent sign literal.
+    escaped = value.replace("\\", "\\\\").replace("'", "\\'").replace('"', '\\"')
+    escaped = escaped.replace("@", "\\@").replace("?", "\\?")
+    return escape(escaped)
+
+
+def compose_string(value: str) -> str:
+    # Compose resources decodes backslashes (\\n, \\t, \\uXXXX and \\\\), but not Android's quote escapes.
+    return escape(value.replace("\\", "\\\\"))
+
+
+def label_text(path: Path, destination: Path, app_name: str) -> str:
+    relative = path.relative_to(destination).as_posix()
+    if relative.startswith("androidApp/src/main/res/values"):
+        return android_string(app_name)
+    if "/composeResources/values" in f"/{relative}":
+        return compose_string(app_name)
+    return escape(app_name)
 
 
 def replace_template_values(destination: Path, project_name: str, package_name: str, app_name: str) -> None:
-    replacements = (
-        (TEMPLATE_PACKAGE, package_name),
-        (TEMPLATE_PROJECT, project_name),
-        (TEMPLATE_LABEL, escape(app_name)),
-    )
     for path in destination.rglob("*"):
         if not path.is_file() or path.suffix not in TEXT_SUFFIXES:
             continue
         content = path.read_text(encoding="utf-8")
         if path.suffix == ".xcconfig":  # Apple allows no underscore in an app's identifier
             content = content.replace(TEMPLATE_PACKAGE, package_name.replace("_", "-"))
-        for old, new in replacements:
-            content = content.replace(old, new)
+        else:
+            content = content.replace(TEMPLATE_PACKAGE, package_name)
+        content = content.replace(TEMPLATE_PROJECT, project_name)
+        content = content.replace(TEMPLATE_LABEL, label_text(path, destination, app_name))
         path.write_text(content, encoding="utf-8")
 
     for path in sorted(destination.rglob(f"*{TEMPLATE_PROJECT}*"), key=lambda item: len(item.parts), reverse=True):
-        path.rename(path.with_name(path.name.replace(TEMPLATE_PROJECT, project_name)))
+        renamed = path.with_name(path.name.replace(TEMPLATE_PROJECT, project_name))
+        if renamed != path:
+            path.rename(renamed)
 
 
 def create_signing_key(destination: Path, project_name: str, app_name: str) -> None:
@@ -107,6 +179,8 @@ def main() -> None:
     destination = destination.resolve()
     if destination.exists():
         raise SystemExit(f"Destination already exists: {destination}")
+    if destination.is_relative_to(source):
+        raise SystemExit(f"Destination cannot be inside the template: {destination}")
     if shutil.which("keytool") is None:
         raise SystemExit("keytool (from a JDK) is needed to create the app's signing key")
     app_name = args.app_name or args.project_name
@@ -114,25 +188,11 @@ def main() -> None:
     shutil.copytree(
         source,
         destination,
-        ignore=shutil.ignore_patterns(
-            ".git",
-            ".omp",
-            ".signing",
-            ".gradle",
-            ".kotlin",
-            "build",
-            "local.properties",
-            "*.iml",
-            "*.apk",
-            "__pycache__",
-            "mutants",
-            ".project",
-            ".classpath",
-            ".settings",
-        ),
+        ignore=shutil.ignore_patterns(*COPY_IGNORE),
     )
     for name in TEMPLATE_ONLY_FILES:
         (destination / name).unlink()
+    prune_empty_directories(destination)
     move_package_trees(destination, args.package_name)
     replace_template_values(
         destination,

@@ -26,7 +26,7 @@ app="$tmp/OrchardTools"
 python3 -B create-app.py OrchardTools org.example.orchard "$app" --app-name 'Orchard Tools'
 grep -F 'applicationId = "org.example.orchard"' "$app/androidApp/build.gradle.kts"
 grep -F 'package org.example.orchard' "$app/androidApp/src/main/kotlin/org/example/orchard/MainActivity.kt"
-grep -F '<string name="app_name">Orchard Tools</string>' "$app/androidApp/src/main/res/values/strings.xml"
+python3 -c 'import sys, xml.etree.ElementTree as ET; assert ET.parse(sys.argv[1]).findtext("string[@name=\"app_name\"]") == "Orchard Tools"' "$app/androidApp/src/main/res/values/strings.xml"
 if python3 -B create-app.py OtherApp org.example.other "$app" >"$tmp/retry" 2>&1; then
   echo 'Generator accepted a populated destination' >&2
   exit 1

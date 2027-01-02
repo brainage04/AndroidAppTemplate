@@ -8,7 +8,7 @@
 python3 -B create-app.py MyApp io.github.brainage04.myapp
 ```
 
-`--app-name "My App"` sets the name shown in the launcher and in the app when it differs from `MyApp`. The command refuses a destination that exists.
+`--app-name "My App"` sets the name shown in the launcher and in the app when it differs from `MyApp`. The command refuses a destination that exists or lies inside the template.
 
 Each app gets a signing key of its own in `.signing/`, which git ignores. Android only installs an update that is signed with the same key, so keep a copy of that folder in a safe place.
 

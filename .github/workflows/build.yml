@@ -34,6 +34,10 @@ jobs:
       - name: Test the generator
         if: ${{ hashFiles('test_create_app.py') != '' }}
         run: python3 -B -m unittest test_create_app.py test_check_typed_text.py
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-37.1 build-tools;36.0.0"
       - run: ./gradlew check :androidApp:assembleDebug
       - name: Let the emulator use KVM
         run: |
