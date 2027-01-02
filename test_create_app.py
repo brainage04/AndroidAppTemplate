@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 TEMPLATE = Path(__file__).resolve().parent
+TEMPLATE_PACKAGE = "io.github.brainage04.androidapptemplate"
 
 
 class CreateAppTest(unittest.TestCase):
@@ -52,6 +53,93 @@ class CreateAppTest(unittest.TestCase):
         config = (self.app / "iosApp/Config.xcconfig").read_text(encoding="utf-8").splitlines()
         self.assertIn("PRODUCT_BUNDLE_IDENTIFIER = org.example.my-menu", config)
         self.assertIn("PRODUCT_NAME = Menu", config)
+
+    def test_label_escapes_characters_that_would_break_android_or_show_escapes(self):
+        app_name = r"""@Mom's 50% "Best" <&> C:\new"""
+        self.create("org.example.menu", "--app-name", app_name)
+        android_strings = self.app / "androidApp/src/main/res/values/strings.xml"
+        label = ET.parse(android_strings).getroot().find("string[@name='app_name']")
+        self.assertEqual(label.text, r"""\@Mom\'s 50% \"Best\" <&> C:\\new""")
+        self.assertEqual(label.get("formatted"), "false")
+        compose_strings = self.app / "shared/src/commonMain/composeResources/values/strings.xml"
+        self.assertEqual(ET.parse(compose_strings).findtext("string[@name='app_name']"), r"""@Mom's 50% "Best" <&> C:\\new""")
+        plist = ET.parse(self.app / "iosApp/iosApp/Info.plist").getroot()
+        self.assertEqual(plist.findtext("dict/string"), app_name)
+
+    def test_refuses_blank_or_control_character_app_names(self):
+        for app_name in ("", "   ", "Bad\nName"):
+            with self.subTest(app_name=app_name):
+                result = subprocess.run(
+                    [sys.executable, str(TEMPLATE / "create-app.py"), "Menu", "org.example.menu", str(self.app),
+                     "--app-name", app_name],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("--app-name", result.stderr)
+                self.assertFalse(self.app.exists())
+
+    def test_refuses_package_segments_that_are_kotlin_keywords(self):
+        for package_name in ("org.example.class", "org.example.object.ui", "io.github.brainage04.when"):
+            with self.subTest(package_name=package_name):
+                result = subprocess.run(
+                    [sys.executable, str(TEMPLATE / "create-app.py"), "Menu", package_name, str(self.app)],
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Kotlin keyword", result.stderr)
+                self.assertFalse(self.app.exists())
+
+    def test_packages_equal_to_or_around_the_template_package_move(self):
+        template_sources = [path for path in TEMPLATE.glob("*/src/**/*.kt") if "build" not in path.parts]
+        for package_name in (TEMPLATE_PACKAGE, "io.github.brainage04", TEMPLATE_PACKAGE + ".nested"):
+            with self.subTest(package_name=package_name):
+                self.app = self.app.with_name(package_name)
+                self.create(package_name)
+                sources = list(self.app.glob("*/src/**/*.kt"))
+                self.assertEqual(len(sources), len(template_sources))
+                for path in sources:
+                    package = path.read_text(encoding="utf-8").partition("package ")[2].partition("\n")[0]
+                    self.assertTrue(package.startswith(package_name), path)
+                    self.assertEqual(path.parent.parts[-len(package.split(".")):], tuple(package.split(".")))
+                if package_name == "io.github.brainage04":
+                    old_tree = self.app / "shared/src/commonMain/kotlin/io/github/brainage04/androidapptemplate"
+                    self.assertFalse(old_tree.exists())
+
+    def test_refuses_a_destination_inside_the_template(self):
+        template = self.app.parent / "template"
+        template.mkdir()
+        shutil.copy2(TEMPLATE / "create-app.py", template / "create-app.py")
+        destination = template / "out" / "Menu"
+        result = subprocess.run(
+            [sys.executable, str(template / "create-app.py"), "Menu", "org.example.menu", str(destination)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("inside the template", result.stderr)
+        self.assertFalse(destination.exists())
+
+    def test_ignored_local_artifacts_and_empty_directories_are_not_copied(self):
+        template = self.app.parent / "template"
+        shutil.copytree(
+            TEMPLATE, template,
+            ignore=shutil.ignore_patterns(".git", ".gradle", ".kotlin", "build", ".signing", "captures", "pictures"),
+        )
+        for name in (".idea/workspace.xml", ".venv/pyvenv.cfg", "captures/shot.png", "pictures/linux.png",
+                     "app/build/out.txt", "iosApp/iosApp.xcodeproj/xcuserdata/me.plist", ".DS_Store"):
+            path = template / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("junk", encoding="utf-8")
+        subprocess.run(
+            [sys.executable, str(template / "create-app.py"), "Menu", "org.example.menu", str(self.app)],
+            check=True, capture_output=True, text=True,
+        )
+        for name in (".idea", ".venv", "captures", "pictures", "app", "mutants", ".omp",
+                     "iosApp/iosApp.xcodeproj/xcuserdata", ".DS_Store"):
+            self.assertFalse((self.app / name).exists(), name)
+        self.assertEqual(
+            [str(path.relative_to(self.app)) for path in self.app.rglob("*") if path.is_dir() and not any(path.iterdir())],
+            [],
+        )
 
     def test_generated_app_keeps_no_template_names_or_readme(self):
         self.create("org.example.menu")
